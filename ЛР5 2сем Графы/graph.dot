@@ -1,0 +1,7 @@
+digraph G {
+  node [shape=ellipse];
+  "и" [label="и"];
+  "и" -> "ф" [label="-10"];
+  "ф" [label="ф"];
+  "а" [label="а"];
+}

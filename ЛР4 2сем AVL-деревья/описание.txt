@@ -1,0 +1,1 @@
+benchmark запускается с treelib.c

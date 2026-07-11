@@ -1,0 +1,4 @@
+digraph AVL {
+  node [shape=record];
+  empty [label="(empty)"];
+}

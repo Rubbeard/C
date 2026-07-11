@@ -1,0 +1,18 @@
+digraph Tree {
+  node [shape=record];
+  "0x4b0ac10" [label="b | 1"];
+  "0x4b0ac10" -> "0x4b0adc0";
+  "0x4b0adc0" [label="a | 1"];
+  "0x4b0ac10" -> "0x4b0af70";
+  "0x4b0af70" [label="c | 1"];
+  "0x4b0af70" -> "0x4b0b120";
+  "0x4b0b120" [label="d | 1"];
+  "0x4b0b120" -> "0x4b0b2d0";
+  "0x4b0b2d0" [label="e | 1"];
+  "0x4b0b2d0" -> "0x4b0b480";
+  "0x4b0b480" [label="g | 1"];
+  "0x4b0b480" -> "0x4b0b630";
+  "0x4b0b630" [label="f | 1"];
+  "0x4b0b480" -> "0x4b0b7e0";
+  "0x4b0b7e0" [label="z | 1"];
+}

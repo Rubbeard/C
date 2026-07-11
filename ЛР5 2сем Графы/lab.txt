@@ -1,0 +1,806 @@
+main.c:
+
+#include "logic.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+int main() {
+    Graph* graph = create_graph();
+    if (!graph) {
+        fprintf(stderr, "Failed to create graph\n");
+        return -1;
+    }
+
+    int choice = 0;
+    while (1) {
+        print_menu();
+        char sym;
+        int suc = scanf("%d%c", &choice, &sym);
+        if (suc == EOF) break;
+        if (suc != 2 || sym != '\n') {
+            fprintf(stderr, "Invalid input\n");
+            scanf("%*[^\n]%*c");
+            continue;
+        }
+
+        int res = 0;
+        switch (choice) {
+            case 1: res = add_person(graph); break;
+            case 2: res = add_relationship(graph); break;
+            case 3: res = find_connections(graph); break;
+            case 4: res = find_shortest_path(graph); break;
+            case 5: res = find_friend_groups(graph); break;
+            case 6: destroy_graph(graph); return 0;
+            case 7: res = remove_relationship(graph); break;
+            case 8: print_adjacency_list(graph); break;
+            case 9: res = remove_person(graph); break;
+            case 10:
+                graph_save_png_simple(graph, "graph.dot", "graph.png");
+                printf("Граф сохранён в PNG.\n");
+                break;
+            default: fprintf(stderr, "Invalid choice\n");
+        }
+        if (res == -1) {
+            destroy_graph(graph);
+            return -1;
+        }
+    }
+
+    destroy_graph(graph);
+    return -1;
+}
+
+logic.c:
+
+#include "logic.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <readline/readline.h>
+
+int add_person(Graph* graph) {
+    char* name = readline("Введите имя человека: ");
+    if (!name) {
+        fprintf(stderr, "EOF\n");
+        return -1;
+    }
+
+    if (add_node(graph, name) == 0) {
+        printf("Человек успешно добавлен.\n");
+    } else {
+        printf("Ошибка! Не удалось добавить человека.\n");
+    }
+
+    free(name);
+    return 0;
+}
+
+int add_relationship(Graph* graph) {
+    char* from = readline("Введите имя источника: ");
+    if (!from) {
+        fprintf(stderr, "EOF\n");
+        return -1;
+    }
+
+    char* to = readline("Введите имя целевого человека: ");
+    if (!to) {
+        fprintf(stderr, "EOF\n");
+        free(from);
+        return -1;
+    }
+
+    int weight, suc;
+    char sym;
+    printf("Введите число от -10 до 10: ");
+    suc = scanf("%d%c", &weight, &sym);
+    if (suc == EOF){
+        fprintf(stderr, "EOF\n");
+        free(from);
+        free(to);
+        return -1;
+    }
+    else if(suc != 2 || sym != '\n' || weight < -10 || weight > 10){
+        fprintf(stderr, "Неверный ввод\n");
+        free(from);
+        free(to);
+        return 0;
+    }
+    if (add_edge(graph, from, to, weight) == 0) {
+        printf("уровень отношения успешно добавлен.\n");
+    } else {
+        printf("Неверный ввод или человек не найден.\n");
+    }
+
+    free(from);
+    free(to);
+    return 0;
+}
+
+int find_connections(Graph* graph) {
+    char* name = readline("Введите имя человека: ");
+    if (!name) {
+        fprintf(stderr, "EOF\n");
+        return -1;
+    }
+    printf("Введите максимальное число рукопожатий: ");
+    int max_depth = 0, suc = 0;
+    char sym;
+    suc = scanf("%d%c", &max_depth, &sym);
+
+    if (suc == EOF){
+        fprintf(stderr, "EOF\n");
+        free(name);
+        return -1;
+    }
+
+    if (suc != 2 || sym != '\n' || max_depth < 0){
+        fprintf(stderr, "Неверный ввод\n");
+        free(name);
+        return 0;
+    }
+    Node* start = find_node(graph, name);
+
+    if (start && max_depth >= 0) {
+        int count = 0;
+        char** connections = dfs_with_depth(graph, start, max_depth, &count);
+
+        if (connections) {
+            printf("Знакомства через %d рукопожатий:\n", max_depth);
+            for (int i = 0; i < count; i++) {
+                if (connections[i]) {
+                    printf("- %s\n", connections[i]);
+                    free(connections[i]);
+                }
+            }
+            free(connections);
+        } else {
+            printf("Ошибка при поиске связей.\n");
+        }
+    } else {
+        printf("Ничего не найдено или недопустимая глубина.\n");
+    }
+
+    free(name);
+    return 0;
+}
+
+int find_shortest_path(Graph* graph) {
+    char* from = readline("Введите имя источника: ");
+    if (!from) {
+        fprintf(stderr, "EOF\n");
+        return -1;
+    }
+
+    char* to = readline("Введите имя целевого человека: ");
+    if (!to) {
+        fprintf(stderr, "EOF\n");
+        free(from);
+        return -1;
+    }
+
+    Node* start = find_node(graph, from);
+    Node* end = find_node(graph, to);
+
+    if (start && end) {
+        int path_length = 0;
+        char** path = shortest_positive_path(graph, start, end, &path_length);
+
+        if (path) {
+            printf("Кратчайший путь:\n");
+            for (int i = path_length - 1; i >= 0; i--) {
+                if (path[i]) {
+                    printf("%s%s", path[i], (i > 0) ? " -> " : "\n");
+                    free(path[i]);
+                }
+            }
+            printf("Длина: %d\n", end->distance);
+            free(path);
+        } else {
+            printf("Нет путей с позитивным отношением.\n");
+        }
+    } else {
+        printf("1 или оба человека не найдены.\n");
+    }
+
+    free(from);
+    free(to);
+    return 0;
+}
+
+int find_friend_groups(Graph* graph) {
+    int component_count = 0;
+    Component* components = find_positive_components(graph, &component_count);
+
+    if (components && component_count > 0) {
+        printf("Группы друзей:\n");
+        for (int i = 0; i < component_count; i++) {
+            printf("Группа %d: ", i + 1);
+            for (int j = 0; j < components[i].size; j++) {
+                if (components[i].names[j]) {
+                    printf("%s%s", components[i].names[j],
+                           (j < components[i].size - 1) ? ", " : "\n");
+                    free(components[i].names[j]);
+                }
+            }
+            free(components[i].names);
+        }
+        free(components);
+    } else {
+        printf("Группы друзей не найдены.\n");
+    }
+
+    return 0;
+}
+
+int remove_person(Graph* graph) {
+    char* name = readline("Введите имя человека для удаления: ");
+    if (!name) {
+        fprintf(stderr, "EOF\n");
+        return -1;
+    }
+    if (remove_node(graph, name) == 0) {
+        printf("Человек удалён.\n");
+    } else {
+        printf("Ошибка удаления или человек не найден.\n");
+    }
+    free(name);
+    return 0;
+}
+
+int remove_relationship(Graph* graph) {
+    char* from = readline("Введите имя источника: ");
+    if (!from) {
+        fprintf(stderr, "EOF\n");
+        return -1;
+    }
+    char* to = readline("Введите имя цели: ");
+    if (!to) {
+        fprintf(stderr, "EOF\n");
+        free(from);
+        return -1;
+    }
+    if (remove_edge(graph, from, to) == 0) {
+        printf("Ребро удалено.\n");
+    } else {
+        printf("Ошибка удаления ребра или ребро не найдено.\n");
+    }
+    free(from);
+    free(to);
+    return 0;
+}
+
+
+int print_menu() {
+    printf("\nМеню:\n");
+    printf("1. Добавить человека\n");
+    printf("2. Добавить отношение\n");
+    printf("3. Найти связи\n");
+    printf("4. Найти минимальный положительный путь\n");
+    printf("5. Найти группы друзей\n");
+    printf("6. Выход\n");
+    printf("7. Удалить отношение\n");
+    printf("8. Вывести списки смежности\n");
+    printf("9. Удалить человека\n");
+    printf("Выберите опцию: ");
+    return 0;
+}
+
+glib.c:
+
+#include "glib.h"
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <limits.h>
+
+#define INITIAL_CAPACITY 10
+#define MAX_WEIGHT 10
+#define MIN_WEIGHT -10
+
+Graph* create_graph() {
+    Graph* graph = (Graph*)malloc(sizeof(Graph));
+    if (!graph) return NULL;
+    
+    graph->nodes = (Node**)malloc(INITIAL_CAPACITY * sizeof(Node*));
+    if (!graph->nodes) {
+        free(graph);
+        return NULL;
+    }
+    
+    graph->count = 0;
+    graph->capacity = INITIAL_CAPACITY;
+    return graph;
+}
+
+void destroy_graph(Graph* graph) {
+    if (!graph) return;
+    
+    for (int i = 0; i < graph->count; i++) {
+        Node* node = graph->nodes[i];
+        Edge* edge = node->edges;
+        while (edge) {
+            Edge* next = edge->next;
+            free(edge);
+            edge = next;
+        }
+        free(node->name);
+        free(node);
+    }
+    free(graph->nodes);
+    free(graph);
+}
+
+int add_node(Graph* graph, const char* name) {
+    if (!graph || !name) return -1;
+    
+    for (int i = 0; i < graph->count; i++) {
+        if (strcmp(graph->nodes[i]->name, name) == 0) {
+            return -1;
+        }
+    }
+    
+    if (graph->count >= graph->capacity) {
+        int new_capacity = graph->capacity * 2;
+        Node** new_nodes = (Node**)realloc(graph->nodes, new_capacity * sizeof(Node*));
+        if (!new_nodes) return -1;
+        
+        graph->nodes = new_nodes;
+        graph->capacity = new_capacity;
+    }
+    
+    Node* node = (Node*)malloc(sizeof(Node));
+    if (!node) return -1;
+    
+    node->name = strdup(name);
+    if (!node->name) {
+        free(node);
+        return -1;
+    }
+    
+    node->edges = NULL;
+    node->visited = 0;
+    node->distance = INT_MAX;
+    node->prev = NULL;
+    
+    graph->nodes[graph->count++] = node;
+    return 0;
+}
+
+int add_edge(Graph* graph, const char* from, const char* to, int weight) {
+    if (!graph || !from || !to || weight < MIN_WEIGHT || weight > MAX_WEIGHT) {
+        return -1;
+    }
+    
+    Node* from_node = find_node(graph, from);
+    Node* to_node = find_node(graph, to);
+    if (!from_node || !to_node) return -1;
+    
+    Edge* edge = (Edge*)malloc(sizeof(Edge));
+    if (!edge) return -1;
+    
+    edge->target = to_node;
+    edge->weight = weight;
+    edge->next = from_node->edges;
+    from_node->edges = edge;
+    return 0;
+}
+
+Node* find_node(Graph* graph, const char* name) {
+    if (!graph || !name) return NULL;
+    
+    for (int i = 0; i < graph->count; i++) {
+        if (strcmp(graph->nodes[i]->name, name) == 0) {
+            return graph->nodes[i];
+        }
+    }
+    return NULL;
+}
+
+void dfs_recursive(Node* node, int depth, int max_depth, char*** result, int* count) {
+    if (depth > max_depth || !node) return;
+    node->visited = 1;
+    for (Edge* edge = node->edges; edge; edge = edge->next) {
+        if (!edge->target->visited) {
+            (*count)++;
+            char** tmp = (char**)realloc(*result, (*count) * sizeof(char*));
+            if (!tmp) {
+                (*count)--;
+                return;
+            }
+            *result = tmp;
+            (*result)[*count - 1] = strdup(edge->target->name);
+            if (!(*result)[*count - 1]) {
+                (*count)--;
+                return;
+            }
+            dfs_recursive(edge->target, depth + 1, max_depth, result, count);
+        }
+    }
+}
+
+char** dfs_with_depth(Graph* graph, Node* start, int max_depth, int* count) {
+    if (!graph || !start || max_depth < 0) return NULL;
+
+    for (int i = 0; i < graph->count; i++) {
+        graph->nodes[i]->visited = 0;
+    }
+
+    *count = 1;
+    char** result = (char**)malloc(sizeof(char*));
+    if (!result) return NULL;
+
+    result[0] = strdup(start->name);
+    if (!result[0]) {
+        free(result);
+        return NULL;
+    }
+
+    dfs_recursive(start, 0, max_depth, &result, count);
+    return result;
+}
+
+char** shortest_positive_path(Graph* graph, Node* start, Node* end, int* path_length) {
+    if (!graph || !start || !end) return NULL;
+    
+    Node** queue = (Node**)malloc(graph->count * sizeof(Node*));
+    if (!queue) return NULL;
+    int z = 1;
+    for (int i = 0; i < graph->count; i++) {
+        if(graph->nodes[i] != start){
+            graph->nodes[i]->distance = INT_MAX;
+            graph->nodes[i]->prev = NULL;
+            queue[z++] = graph->nodes[i];
+        }
+        else{
+            graph->nodes[i]->distance = 0;
+            graph->nodes[i]->prev = NULL;
+            queue[0] = graph->nodes[i];
+        }
+    }
+    int q_size = graph->count;
+    int k = 0;
+    while (q_size > 0) {
+        Node* current = queue[k];
+        queue[k] = NULL;
+        q_size -= 1;
+        for (Edge* edge = current->edges; edge; edge = edge->next) {
+            if (edge->weight > 0) {
+                int new_distance = edge->weight + current->distance;
+                if (new_distance < edge->target->distance) {
+                    edge->target->distance = new_distance;
+                    edge->target->prev = current;
+                }
+            }
+            else{
+                fprintf(stderr, "Невозможно найти кратчайший путь, т.к в графе есть неположительные связи\n");
+                free(queue);
+                return NULL;
+            }
+            int qs = graph->count - 1;
+            while(qs - 1 > k && queue[qs] != edge->target){
+                qs -= 1;
+            }
+            while(qs - 1 > k && queue[qs]->distance < queue[qs - 1]->distance){
+                Node* tmp = queue[qs - 1];
+                queue[qs - 1] = queue[qs];
+                queue[qs] = tmp;
+                qs -= 1;
+            }
+
+        }
+        k++;
+    }
+    
+    if (end->distance == INT_MAX) {
+        free(queue);
+        return NULL;
+    }
+    char **path = NULL;
+    *path_length += 1;
+    path = realloc(path, (*path_length) * sizeof(char*));
+    Node* current = end;
+    path[*path_length - 1] = strdup(end->name);
+    while(current != start){
+        current = current->prev;
+        *path_length += 1;
+        path = realloc(path, (*path_length) * sizeof(char*));
+        path[*path_length - 1] = strdup(current->name);
+    }
+    free(queue);
+    return path;
+}
+
+int get_node_index(Graph* graph, Node* node) {
+    for (int i = 0; i < graph->count; i++) {
+        if (graph->nodes[i] == node) return i;
+    }
+    return -1;
+}
+
+void dfs_forward(Node* node, int* visited, Node** stack, int* stack_size, Graph* graph) {
+    int idx = get_node_index(graph, node);
+    if (visited[idx]) return;
+    visited[idx] = 1;
+
+    for (Edge* edge = node->edges; edge; edge = edge->next) {
+        if (edge->weight > 0) {
+            dfs_forward(edge->target, visited, stack, stack_size, graph);
+        }
+    }
+    stack[(*stack_size)++] = node;
+}
+
+void dfs_backward(Node* node, int* visited, char** component, int* size, Graph* graph) {
+    int idx = get_node_index(graph, node);
+    if (visited[idx]) return;
+    visited[idx] = 1;
+
+    component[(*size)] = strdup(node->name);
+    if (!component[(*size)]) return;
+    (*size)++;
+
+    for (int i = 0; i < graph->count; i++) {
+        Node* other = graph->nodes[i];
+        for (Edge* edge = other->edges; edge; edge = edge->next) {
+            if (edge->weight > 0 && edge->target == node) {
+                dfs_backward(other, visited, component, size, graph);
+            }
+        }
+    }
+}
+
+Component* find_positive_components(Graph* graph, int* component_count) {
+    if (!graph || graph->count == 0) {
+        *component_count = 0;
+        return NULL;
+    }
+
+    int* visited = (int*)calloc(graph->count, sizeof(int));
+    if (!visited) return NULL;
+
+    Node** stack = (Node**)malloc(graph->count * sizeof(Node*));
+    if (!stack) {
+        free(visited);
+        return NULL;
+    }
+    int stack_size = 0;
+
+    for (int i = 0; i < graph->count; i++) {
+        if (!visited[i]) {
+            dfs_forward(graph->nodes[i], visited, stack, &stack_size, graph);
+        }
+    }
+
+    memset(visited, 0, graph->count * sizeof(int));
+    Component* components = (Component*)malloc(graph->count * sizeof(Component));
+    if (!components) {
+        free(visited);
+        free(stack);
+        return NULL;
+    }
+
+    *component_count = 0;
+    for (int i = stack_size - 1; i >= 0; i--) {
+        int idx = get_node_index(graph, stack[i]);
+        if (!visited[idx]) {
+            char** component = (char**)malloc(graph->count * sizeof(char*));
+            if (!component) continue;
+            int size = 0;
+            dfs_backward(stack[i], visited, component, &size, graph);
+            components[*component_count].names = component;
+            components[*component_count].size = size;
+            (*component_count)++;
+        }
+    }
+
+    free(visited);
+    free(stack);
+    return components;
+}
+
+int remove_edge(Graph* graph, const char* from, const char* to) {
+    if (!graph || !from || !to) return -1;
+
+    Node* from_node = find_node(graph, from);
+    Node* to_node = find_node(graph, to);
+    if (!from_node || !to_node) return -1;
+
+    Edge* prev = NULL;
+    Edge* edge = from_node->edges;
+
+    while (edge) {
+        if (edge->target == to_node) {
+            if (prev) {
+                prev->next = edge->next;
+            } else {
+                from_node->edges = edge->next;
+            }
+            free(edge);
+            return 0;
+        }
+        prev = edge;
+        edge = edge->next;
+    }
+    return -1;
+}
+
+int remove_node(Graph* graph, const char* name) {
+    if (!graph || !name) return -1;
+
+    Node* node = find_node(graph, name);
+    if (!node) return -1;
+
+    for (int i = 0; i < graph->count; i++) {
+        Edge* prev = NULL;
+        Edge* edge = graph->nodes[i]->edges;
+        while (edge) {
+            if (edge->target == node) {
+                if (prev) {
+                    prev->next = edge->next;
+                } else {
+                    graph->nodes[i]->edges = edge->next;
+                }
+                free(edge);
+                edge = (prev ? prev->next : graph->nodes[i]->edges);
+                continue;
+            }
+            prev = edge;
+            edge = edge->next;
+        }
+    }
+
+
+    Edge* edge = node->edges;
+    while (edge) {
+        Edge* next = edge->next;
+        free(edge);
+        edge = next;
+    }
+
+
+    int index = get_node_index(graph, node);
+    if (index == -1) return -1;
+
+    free(node->name);
+    free(node);
+
+    for (int i = index; i < graph->count - 1; i++) {
+        graph->nodes[i] = graph->nodes[i + 1];
+    }
+    graph->count--;
+
+    return 0;
+}
+
+void print_adjacency_list(Graph* graph) {
+    if (!graph) return;
+
+    printf("Списки смежности:\n");
+    for (int i = 0; i < graph->count; i++) {
+        Node* node = graph->nodes[i];
+        printf("%s: ", node->name);
+        Edge* edge = node->edges;
+        while (edge) {
+            printf("%s(%d) ", edge->target->name, edge->weight);
+            edge = edge->next;
+        }
+        printf("\n");
+    }
+}
+
+void graph_emit_simple(const Graph *graph, FILE *f) {
+    if (!graph) return;
+
+    for (int i = 0; i < graph->count; i++) {
+        Node *n = graph->nodes[i];
+        fprintf(f, "  \"%s\" [label=\"%s\"];\n", n->name, n->name);
+
+        Edge *e = n->edges;
+        while (e) {
+            fprintf(f, "  \"%s\" -> \"%s\" [label=\"%d\"];\n",
+                    n->name, e->target->name, e->weight);
+            e = e->next;
+        }
+    }
+}
+
+void graph_save_dot_simple(const Graph *graph, const char *dot_path) {
+    FILE *f = fopen(dot_path, "w");
+    if (!f) return;
+
+    fprintf(f, "digraph G {\n");
+    fprintf(f, "  node [shape=ellipse];\n");
+
+    if (graph && graph->count > 0) {
+        graph_emit_simple(graph, f);
+    } else {
+        fprintf(f, "  empty [label=\"(empty)\"];\n");
+    }
+
+    fprintf(f, "}\n");
+    fclose(f);
+}
+
+void graph_save_png_simple(const Graph *graph, const char *dot_path, const char *png_path) {
+    graph_save_dot_simple(graph, dot_path);
+
+    int len = (int)(strlen(dot_path) + strlen(png_path) + 32);
+    char *cmd = malloc(len);
+    if (!cmd) return;
+
+    snprintf(cmd, len, "dot -Tpng \"%s\" -o \"%s\"", dot_path, png_path);
+    system(cmd);
+
+    free(cmd);
+}
+
+glib.h:
+
+#ifndef GLIB_H
+#define GLIB_H
+
+#include <stdlib.h>
+#include <stdio.h>
+
+typedef struct Node {
+    char* name;
+    struct Edge* edges;
+    int visited;
+    int distance;
+    struct Node* prev;
+} Node;
+
+typedef struct Edge {
+    struct Node* target;
+    int weight;
+    struct Edge* next;
+} Edge;
+
+typedef struct Graph {
+    Node** nodes;
+    int count;
+    int capacity;
+} Graph;
+
+typedef struct Component {
+    char** names;
+    int size;
+} Component;
+
+Graph* create_graph();
+void destroy_graph(Graph* graph);
+int add_node(Graph* graph, const char* name);
+int add_edge(Graph* graph, const char* from, const char* to, int weight);
+Node* find_node(Graph* graph, const char* name);
+char** dfs_with_depth(Graph* graph, Node* start, int max_depth, int* count);
+char** shortest_positive_path(Graph* graph, Node* start, Node* end, int* path_length);
+Component* find_positive_components(Graph* graph, int* component_count);
+void dfs_recursive(Node* node, int depth, int max_depth, char*** result, int* count);
+int remove_node(Graph* graph, const char* name);
+int remove_edge(Graph* graph, const char* from, const char* to);
+void print_adjacency_list(Graph* graph);
+void graph_save_png_simple(const Graph *graph, const char *dot_path, const char *png_path);
+void graph_save_dot_simple(const Graph *graph, const char *dot_path);
+void graph_emit_simple(const Graph *graph, FILE *f);
+
+
+#endif
+
+logic.h:
+
+#ifndef LOGIC_H
+#define LOGIC_H
+
+#include "glib.h"
+
+int add_person(Graph* graph);
+int add_relationship(Graph* graph);
+int find_connections(Graph* graph);
+int find_shortest_path(Graph* graph);
+int find_friend_groups(Graph* graph);
+int print_menu();
+int remove_person(Graph* graph);
+int remove_relationship(Graph* graph);
+
+
+#endif
